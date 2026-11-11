@@ -522,6 +522,11 @@ function rou(f) end
 ---@return integer? id the sequence's id (the new one, for a push)
 function seq(id, steps, cfg) end
 
+-- What's sounding: the transport, channel levels, running sequences and voices, as a flat number array
+---@param t number[]? a table to refill (pass the last result back to poll without garbage)
+---@return number[] t beat, bpm, nch, nseq, nvoice, then nch peaks, nseq x 9 (id, ch, pass, loops, step, hits, phase, len, state), nvoice x 7 (ch, lane, instrument, freq, level, kind, releasing)
+function sounds(t) end
+
 
 -- load a file relative to the game directory
 ---@return table

@@ -198,7 +198,7 @@ function main()
 	-- A touch of distance fog fading toward the sky colour.
 	fog({ color = "113", dist = 220 })
 	cout("piano: press number keys 1-0 (chords work); keys dip while held")
-	cout("j: jungle song on/off   k: talk   l: talk in letters")
+	cout("j: jungle song on/off   k: talk   l: talk in letters   tab: what's playing")
 end
 
 function loop(dt)
@@ -217,6 +217,10 @@ function loop(dt)
 	if key("l", true) then
 		talk_next(true)
 	end
+	if key("tab", true) then
+		live_toggle()
+	end
+	live_draw()
 
 	local hit = key_under_pointer(mus())
 

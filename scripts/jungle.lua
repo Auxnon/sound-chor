@@ -189,6 +189,10 @@ function jungle_start()
 	seq(40, va, { ch = JG.vocal, after = 10, loop = 2 })
 	seq(41, vb, { ch = JG.vocal, after = 40, loop = true })
 	seq(50, arp, { ch = JG.arp, after = 40, loop = true })
+	local names = { [10] = "intro", [11] = "pad", [12] = "keys", [20] = "amen", [21] = "hats", [30] = "bass", [40] = "verseA", [41] = "verseB", [50] = "arp" }
+	for id, name in pairs(names) do
+		live_name(id, name)
+	end
 	print("jungle: 172bpm, intro 8 bars then the break")
 	local ra = respell("feel the rain come down, over the town, light up the night, we keep on moving")
 	local rb = respell("and the bass line rolls, deep in the sound, hear the amen break, keep it moving on")
