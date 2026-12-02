@@ -75,7 +75,7 @@ end
 -- A flat colour with a faint darker speckle, so adjacent keys read as distinct
 -- surfaces instead of one solid slab.
 function noisy(size, base, speck, chance)
-	local im = nimg(size, size)
+	local im = img(size, size)
 	im:fill(base)
 	for y = 0, size - 1 do
 		for x = 0, size - 1 do
