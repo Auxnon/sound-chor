@@ -12,7 +12,11 @@ out=$(mktemp -d)
 rsync -a "$here/" "$out/game/" --exclude .git
 cp "$test" "$out/game/scripts/zz_test.lua"
 if [ -n "$TEST_WS" ]; then
-  printf '#!/bin/sh\nCHOR_WAV=%s/out.wav CHOR_MUTE=1 exec %s %s/game > %s/game.log 2>&1\n' "$out" "$chor" "$out" "$out" > "$out/launch.sh"
+  # CHOR_SNAP/CHOR_SNAP_AT pass through, for frames saved by the engine
+  # itself (what works when the session is locked and grim sees the lock screen).
+  snap=""
+  [ -n "$CHOR_SNAP" ] && snap="CHOR_SNAP=$CHOR_SNAP CHOR_SNAP_AT=$CHOR_SNAP_AT "
+  printf '#!/bin/sh\n%sCHOR_WAV=%s/out.wav CHOR_MUTE=1 exec %s %s/game > %s/game.log 2>&1\n' "$snap" "$out" "$chor" "$out" "$out" > "$out/launch.sh"
   chmod +x "$out/launch.sh"
   hyprctl eval "hl.exec_cmd(\"[workspace $TEST_WS silent] $out/launch.sh\")" >/dev/null
   sleep "$secs"; pkill -f "$out/game" || true

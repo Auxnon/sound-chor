@@ -1,4 +1,4 @@
--- Codex 3.0.0 "Artichoke"
+-- Codex 4.0.0 "Asparagus"
 ---@diagnostic disable: duplicate-doc-field, missing-return
 ---@meta
 
@@ -24,6 +24,7 @@
 ---@field mouse_grab boolean
 ---@field size integer[] width, height of window
 ---@field title string
+---@field gui_px number one gui pixel is this many logical (CSS, dp) pixels: a bigger window, a finer gui, never coarser than 320x240; 0 (default) keeps 320x240
 ---@field modernize boolean must be false or 0 for the remainder to work
 ---@field dark number
 ---@field glitch number[]
@@ -32,6 +33,10 @@
 ---@field high number
 ---@field low number
 ---@field bleed number
+---@field inset {top:number, right:number, bottom:number, left:number} read only: window pixels the system draws over at each edge (status and navigation bars); 0 on desktop
+---@field scale number read only: physical pixels a logical one (dp)
+---@field form string read only: the kind of screen, desk, phone or tablet
+---@field touch boolean read only: fingers first, true on a phone or tablet
 
 ---@class cam_params
 ---@field pos number[]? x, y, z
@@ -107,11 +112,11 @@ function rect(...) end
 --- shorthand for gui:rrect
 function rrect(...) end
 
---- shorthand for gui:img
-function img(...) end
-
 --- shorthand for gui:pixel
 function pixel(...) end
+
+--- shorthand for gui:blit
+function blit(...) end
 
 --- shorthand for gui:fill
 function fill(...) end
@@ -168,6 +173,12 @@ function bpm(tempo) end
 function btn(button) end
 
 
+-- Call a function of the app hosting this cart by name
+---@param name string
+---@param ... string|number|boolean|nil
+function host.call(name, ...) end
+
+
 -- Set the camera position and/or rotation
 ---@param params cam_params
 function cam(params) end
@@ -189,6 +200,28 @@ function hit.cell(id) end
 ---@param code string?
 ---@return string?
 function chip(code) end
+
+
+-- A box of tiles as a value: from a region table, copied out of the world, or a bundled .chunk file by name. tile(chnk, x, y, z) places it
+---@class chnk
+---@field w integer
+---@field h integer
+---@field d integer
+---@field x integer? the low corner it was copied from, for one copied out of a world
+---@field y integer?
+---@field z integer?
+---@field save fun(self: chnk, path: string): boolean
+---@field list fun(self: chnk): {x: integer, y: integer, z: integer, name: string, rot: integer}[]
+---@overload fun(region: table): chnk
+---@overload fun(name: string): chnk?
+---@param x integer
+---@param y integer
+---@param z integer
+---@param w integer?
+---@param h integer?
+---@param d integer?
+---@return chnk
+function chnk(x, y, z, w, h, d) end
 
 
 -- Play several frequencies at once as a chord
@@ -244,11 +277,11 @@ function crsh(channel, bits, rate) end
 function cue(freq, length, channel, instrument, at, grid) end
 
 
--- Crude deletion of a 16x16x16 chunk. Extremely efficient for large area tile changes. Not including arguments delete all tiles.
----@param x? integer
----@param y? integer
----@param z? integer
-function dtile( x, y, z) end
+-- Open an image file dropped on the window (the path drop() was given), as an image no bigger than max (default 512) on its longer side; nil for any other path, or one that isn't an image
+---@param path string
+---@param max? integer
+---@return image?
+function dimg(path, max) end
 
 
 -- Add a feedback-delay echo to a channel: (channel, secs, feedback 0..1, wet mix). secs<=0 disables it
@@ -286,23 +319,9 @@ function flr(f) end
 function fog(params) end
 
 
--- Find first occurence of a tile in a given direction
----@param x integer 
----@param y integer
----@param z integer
----@return string
-function gtile(x, y, z) end
-
-
 -- load a file relative to the game directory
 ---@return table
 function get() end
-
-
--- Get image buffer userdata for editing or drawing
----@param asset string  
----@return image
-function gimg(asset) end
 
 
 -- Write mesh tables to a .glb/.gltf in the app folder, or read one back <path:string, data?:{v,i,n,u,t,up}>
@@ -310,13 +329,6 @@ function gimg(asset) end
 ---@param data {v:number[3][], i?:integer[], n?:number[3][], u?:number[2][], t?:string, up?:string}?
 ---@return boolean|{v:number[3][], i:integer[], n:number[3][], u:number[2][]}|nil
 function glb(path, data) end
-
-
--- List models by search
----@param model string  
----@param bundle integer?
----@return string[]
-function lmod(model, bundle) end
 
 
 -- Enable Gouraud (per-vertex) shading, or disable it with gour(false) to go back to per-fragment
@@ -337,17 +349,24 @@ function hit.grid(id) end
 function grit(channel, amount, mode) end
 
 
--- Return the asset name of the tile at a given location
----@param x integer 
----@param y integer
----@param z integer
----@return string
-function gtile(x, y, z) end
+-- Play the microphone live into a channel, through its effects: hear(ch); hear() stops
+---@param ch integer|false|nil channel to play the mic into; omit or false to stop and release the mic
+---@return boolean live whether the mic is now playing
+function hear(ch) end
 
 
 -- List all commands
 ---@return table
 function help() end
+
+
+-- Create an image, optionally filled, optionally registered as a texture
+---@overload fun(name:string, w:integer, h:integer, color?:color):image
+---@param w integer
+---@param h integer
+---@param color? color
+---@return image
+function img(w, h, color) end
 
 
 -- Resets lua context and reloads all assets and scripts fresh
@@ -368,14 +387,6 @@ function instr(id, spec, cfg) end
 function irnd(a, b) end
 
 
--- Check if a tile is present at a given location
----@param x integer 
----@param y integer
----@param z integer
----@return boolean
-function istile(x, y, z) end
-
-
 -- Check if key is held down
 ---@param key string
 ---@param volatile boolean? only true on first frame of key press
@@ -394,10 +405,11 @@ function kill(ent) end
 function log(f) end
 
 
--- Groups an entity onto another entity
----@param parent entity
+-- Groups an entity onto another entity, or onto one of its bones
+---@param parent entity | nil nil lets the child go
 ---@param child entity
-function lot(parent, child) end
+---@param how? string | boolean a bone of the parent to ride, or true to wear the parent's pose
+function lot(parent, child, how) end
 
 
 -- Set the one light: shape ("sun"/"cone"/"sphere", default sun), dir/pos (xyz), color (rgb 0..1), ambient (0..1), sky/ground (hemisphere, sun only), range, angle (cone half-angle, radians)
@@ -434,10 +446,10 @@ function mic(id, secs) end
 function midi(action, name) end
 
 
--- insert model data into an asset <name:string, {v=[float,float,float][],i=int[],u=[float,float][]}>
----@param asset string
----@param t model_data
----@return string stating what mode the model was built in
+-- Set model data as an asset, or list the models matching a search
+---@param asset string a model name, or a search when there is no data
+---@param t? model_data
+---@return string|string[] the mode the model was built in, or the matching names
 function mod(asset, t) end
 
 
@@ -457,13 +469,6 @@ function mus() end
 function mute(channel) end
 
 
--- Create new image buffer userdata, does not set as asset
----@param w integer
----@param h integer
----@return image
-function nimg(w, h) end
-
-
 -- Play a note; optional channel + instrument. Overlapping notes voice separately.
 ---@param freq number
 ---@param length number?
@@ -475,6 +480,11 @@ function note(freq, length, channel, instrument) end
 -- Seconds since the engine started, as of this frame. Steps are paced by the display, so use the difference between frames to move things at a steady speed
 ---@return number
 function now() end
+
+
+-- Ask for a file with the system's file dialog; it arrives at drop(path)
+---@type fun()
+function io.open() end
 
 
 -- load an overlaying bundle
@@ -489,6 +499,13 @@ function over(str) end
 function hit.pair(a, b) end
 
 
+-- write a texture out as a png file relative to the game directory
+---@param texture string
+---@param path string
+---@return boolean
+function io.png(texture, path) end
+
+
 -- Squareroot value
 ---@param f number target
 ---@param e number raise by
@@ -496,9 +513,28 @@ function hit.pair(a, b) end
 function pow(f,e) end
 
 
+-- Get back what stow saved under a slot name, or nil
+---@param slot string?
+---@return any
+function pull(slot) end
+
+
 -- Hard quit or exit to console
 ---@param u integer? >0 soft quits
 function quit(u) end
+
+
+-- The first tile within 100 cells along a direction from a point: a vec3 or nil. A name looks for that tile only. The start is x, y, z, a vector or an entity; the direction dx, dy, dz or a vector
+---@param name string|nil the tile to look for, nil for the first empty cell
+---@param from number|number[]|vec3|entity x, or the whole start as one value
+---@param ... number|number[]|vec3 y, z if the start was numbers, then dx, dy, dz or one vector
+---@return vec3|nil
+function hit.ray(name, from, ...) end
+
+
+-- The next string the hosting app sent, or nil when there's none
+---@return string|nil
+function host.recv() end
 
 
 -- Random float from 0-1, or provide a range
@@ -514,6 +550,11 @@ function rnd(a, b) end
 function rou(f) end
 
 
+-- Send a string to the app hosting this cart
+---@param msg string
+function host.send(msg) end
+
+
 -- Play a sequence of steps on the transport: once, a counted number of times, or looped; chain with after
 ---@alias SeqStep { [1]: number, [2]: number|number[]|nil, [3]: integer?, [4]: number?, len?: number, at?: number, say?: string }
 ---@param id integer? the sequence's handle; nil pushes it after the channel's last sequence; seq() alone stops every sequence
@@ -521,11 +562,6 @@ function rou(f) end
 ---@param cfg? { ch?: integer, loop?: integer|boolean, len?: number, at?: number, grid?: number, after?: integer|false, choke?: boolean, bpm?: number }
 ---@return integer? id the sequence's id (the new one, for a push)
 function seq(id, steps, cfg) end
-
--- What's sounding: the transport, channel levels, running sequences and voices, as a flat number array
----@param t number[]? a table to refill (pass the last result back to poll without garbage)
----@return number[] t beat, bpm, nch, nseq, nvoice, then nch peaks, nseq x 9 (id, ch, pass, loops, step, hits, phase, len, state), nvoice x 7 (ch, lane, instrument, freq, level, kind, releasing)
-function sounds(t) end
 
 
 -- load a file relative to the game directory
@@ -564,9 +600,21 @@ function sing(lyrics, melody, length, channel) end
 function smpl(id, data, cfg) end
 
 
+-- Save the next frame's scene, without the gui, as a png relative to the game directory
+---@param path string
+---@return boolean
+function snap(path) end
+
+
 -- Make a song
 ---@param notes number[][] | number[] nested array first is frequency, second is length
 function song(notes) end
+
+
+-- What's sounding: the transport, channel levels, running sequences and voices, as a flat number array
+---@param t number[]? a table to refill (pass the last result back to poll without garbage)
+---@return number[] t beat, bpm, nch, nseq, nvoice, then nch peaks, nseq x 9 (id, ch, pass, loops, step, hits, phase, len, state), nvoice x 7 (ch, lane, instrument, freq, level, kind, releasing)
+function sounds(t) end
 
 
 -- Squareroot value
@@ -575,31 +623,49 @@ function song(notes) end
 function sqrt(f) end
 
 
+-- Save a value (numbers, strings, booleans, vectors, chnks, tables of those) under a slot name, kept between runs. Nil empties the slot
+---@param slot string?
+---@param value any
+---@return boolean
+function stow(slot, value) end
+
+
 -- Load a sub bundle
 ---@param str string
 function sub(str) end
 
 
--- Sets image data as a texture
----@param asset string
----@param im image
+-- Set an image as a texture, or get a texture's image
+---@param asset string|image a texture name, or an image that has one
+---@param im? image without it, the texture's image is returned
+---@return image|nil
 function tex(asset, im) end
 
 
--- Set a tile within 3d space. Nil asset deletes.
----@param asset string
+-- Set a tile, a region or a chnk; read a cell with tile(x, y, z); clear a box with tile(nil, x, y, z, w, h, d) or everything with tile()
+---@alias tilecell string|false|{[1]: string, [2]: integer}
+---@overload fun(x:integer, y:integer, z:integer):string|nil the tile in a cell
+---@overload fun(asset:nil, x:integer, y:integer, z:integer, w:integer, h:integer, d:integer):integer empty a box
+---@overload fun() remove every tile
+---@param asset string|chnk|tilecell[]|tilecell[][]|tilecell[][][]|nil
 ---@param x integer
 ---@param y integer
 ---@param z integer
 ---@param rot integer?
+---@return integer count
 function tile(asset, x, y, z, rot) end
+
+
+-- Get every finger on the screen: a list of {id, x, y, pen, pressure}, x and y 0..1 like mus(). A finger keeps its id while it's down. The first finger down is also the mouse.
+---@return {id:integer, x:number, y:number, pen:boolean, pressure:number}[]
+function touches() end
 
 
 -- Mesh tiles together on the dual grid: blocky, smooth, or your own model pieces
 ---@param name string
 ---@param tiles string[]|nil
 ---@param opts {look?: 'block'|'smooth', pieces?: table<string|integer, string>}?
-function tileset(name, tiles, opts) end
+function tset(name, tiles, opts) end
 
 
 -- Lay a mesh's triangles flat onto a w x h image: new v/n/u/i to pass to mod() <mesh:{v,i,n?}, opts?:{w,h,pad,mode}>

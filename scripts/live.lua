@@ -51,7 +51,6 @@ function live_draw()
 		return
 	end
 	local S = live_read()
-	clr()
 	local x, y, row = 8, 8, 12
 	local nv = min(S[5], 6)
 	gui:rect(4, 4, 300, 12 + row * (2 + S[4] + nv), "0008")

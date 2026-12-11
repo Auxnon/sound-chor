@@ -1,9 +1,13 @@
--- Codex 3.0.0 "Artichoke"
+-- Codex 4.0.0 "Asparagus"
 -- A tiny music keyboard: number keys 1..0 play a C-major scale (C4..E5).
 -- Press several at once for a chord (each note takes its own voice).
 -- The white keys are 3D boxes that dip while their key is held.
-sky:fill("114")
-r = 0
+-- The keyboard sits at the front of the table (y = KEY_Y), facing the
+-- blocks; its out port (where cables to it start) is past its right-hand end.
+KEY_Y = 0.4
+KEY_OUT_X = 4.75
+-- What the keyboard plays: set by the first instrument block on its chain.
+KEYS = { instr = "pluck" }
 
 -- Globals (scale/whites/white_x) are shared across main() and loop(); constants
 -- are inlined so nothing relies on chunk-level upvalue capture.
@@ -76,20 +80,17 @@ end
 -- from the camera. Intersect that ray with the plane of the key tops and see which
 -- key's footprint the hit lands in — the flat-plane case is all this needs, since
 -- every key top sits at the same height. One code path serves a mouse on desktop
--- and a finger on a phone, because touch drives mus() too.
+-- and a finger on a phone, because touch drives mus() too. A hand carrying a
+-- block doesn't play.
 function key_under_pointer(m)
-	if not m.m1 then
+	if not m.m1 or PATCH.held ~= nil then
 		return 0
 	end
-	-- The camera looks down at the keys, so a ray that isn't descending can't reach
-	-- them (and would divide by ~0 below).
-	if m.vz > -0.0001 then
+	local hx, hy = table_ray(m, 0.2) -- the key tops
+	if hx == nil then
 		return 0
 	end
-	local t = (0.2 - 9.0) / m.vz -- camera z = 9 down to the key tops at z = 0.2
-	local hx = 0.0 + m.vx * t -- camera x = 0
-	local hy = 3.0 + m.vy * t -- camera y = 3
-	if hy < 3.0 or hy > 5.0 then -- keys are 2 deep, centred at y = 4
+	if hy < KEY_Y - 1 or hy > KEY_Y + 1 then -- keys are 2 deep
 		return 0
 	end
 	for i = 1, #scale do
@@ -165,9 +166,9 @@ function main()
 	tex("kw", noisy(16, "EEE", "CCC", 0.30)) -- ivory-white with light speckle
 	tex("kb", noisy(16, "111", "000", 0.35)) -- near-black with darker speckle
 
-	-- White keys: one per playable note, laid out left-to-right at depth y=4.
+	-- White keys: one per playable note, laid out left-to-right at KEY_Y.
 	for i = 1, #scale do
-		local e = make("cube", white_x(i), 4.0, 0.0)
+		local e = make("cube", white_x(i), KEY_Y, 0.0)
 		e.tex = "kw"
 		e.size = { 0.42, 2.0, 0.4 } -- width (x), depth (y), height (z); < spacing => gap
 		e.offset = { -0.5, -0.5, -0.5 } -- the cube mesh is corner-anchored; centre it
@@ -179,14 +180,15 @@ function main()
 	local black_after = { 1, 2, 4, 5, 6, 8, 9 }
 	for _, p in ipairs(black_after) do
 		local bx = (white_x(p) + white_x(p + 1)) / 2
-		local e = make("cube", bx, 3.65, 0.45)
+		local e = make("cube", bx, KEY_Y + 0.4, 0.45)
 		e.tex = "kb"
 		e.size = { 0.26, 1.2, 0.5 }
 		e.offset = { -0.5, -0.5, -0.5 }
 	end
 
-	-- Raised, angled look down onto the keyboard.
-	cam({ pos = { 0, 3, 9 }, rot = { tau / 4, tau * (-1 / 5) } })
+	-- The table, its camera and the hand; then the blocks on it.
+	table_init()
+	patch_init()
 	-- Overhead sun + hemisphere ambient (cool sky above, dark bounce below) so
 	-- key tops read cooler/brighter than their shaded sides and undersides.
 	lum({
@@ -196,9 +198,9 @@ function main()
 		ground = "210", -- dark bounce underneath
 	})
 	-- A touch of distance fog fading toward the sky colour.
-	fog({ color = "113", dist = 220 })
-	cout("piano: press number keys 1-0 (chords work); keys dip while held")
-	cout("j: jungle song on/off   k: talk   l: talk in letters   tab: what's playing")
+	fog({ color = "0b0d1a", dist = 900 })
+	cout("piano: number keys 1-0 or click; drag blocks with the hand, cable them to a speaker")
+	cout("scroll over a block: its knob   j: jungle   k/l: talk   tab: what's playing   backspace: reset table")
 end
 
 function loop(dt)
@@ -220,9 +222,21 @@ function loop(dt)
 	if key("tab", true) then
 		live_toggle()
 	end
+	if key("back", true) then
+		patch_reset()
+	end
+	local m = mus()
+	if MOUSE_FAKE ~= nil then
+		m = MOUSE_FAKE
+	end
+	local hit = key_under_pointer(m)
+	if hit == 0 then
+		patch_frame(m)
+	else
+		PATCH.m1 = m.m1
+	end
+	hud_draw()
 	live_draw()
-
-	local hit = key_under_pointer(mus())
 
 	for i = 1, #scale do
 		local kname = scale[i][1]
@@ -237,10 +251,10 @@ function loop(dt)
 		-- Touch: fire when the pointer *arrives* on a key, so holding still plays
 		-- once but sliding across the keyboard glissandos, like a real one.
 		if hit == i and touch_key ~= i then
-			note(scale[i][2], 0.5, 2, 2)
+			keys_play(i)
 		end
 		if key(kname, true) then
-			note(scale[i][2], 0.5, 2, 2)
+			keys_play(i)
 		-- `, true` = fire once on the press edge; plain key() is held (true every
 		-- frame) and would retrigger sing() ~60x/s, overlapping each syllable's
 		-- vowel with the next one's consonant.
@@ -249,9 +263,45 @@ function loop(dt)
 			sing(n[2], n[3], n[4] or 1)
 		end
 	end
-	cam({ pos = { 0, 3, 9 }, rot = { tau / 4, tau * (r - 1 / 5) } })
-	r = 0.01
 	touch_key = hit
+end
+
+-- Play white key i with whatever the keyboard's chain picked.
+function keys_play(i)
+	local f = scale[i][2]
+	local ch = BLOCK_KINDS.keys.ch
+	if KEYS.instr == "voice" then
+		sing("la", f, 0.5, ch)
+	elseif KEYS.instr == "saw" then
+		note(f, 0.5, ch, 8)
+	elseif KEYS.instr == "bell" then
+		note(f, 0.5, ch, 1)
+	else
+		note(f, 0.5, ch, 2)
+	end
+end
+
+-- The line along the bottom: what the hand is over, or how to start.
+function hud_draw()
+	clr()
+	local n = PATCH.hover
+	local s = "DRAG A BLOCK WITH THE HAND"
+	if PATCH.held ~= nil and PATCH.hint ~= nil then
+		s = "LET GO TO CONNECT"
+	elseif PATCH.held ~= nil then
+		s = "BRING A STAR NEAR ANOTHER BLOCK'S STAR"
+	elseif n ~= nil and n.k.knob ~= nil then
+		s = n.k.name .. "  " .. n.k.knob .. " " .. flr(n.p * 100) .. "%  SCROLL TO TURN"
+	elseif n ~= nil then
+		s = n.k.name
+	end
+	if n ~= nil and n.kind == "mic" and not PATCH.mic then
+		s = s .. "  (CABLE TO A SPEAKER TO OPEN THE MIC)"
+	end
+	local w = #s * 8
+	local y = gui.h - 14
+	gui:rect(0, y, gui.w, 14, "0b0d1aa0")
+	gui:text(s, flr((gui.w - w) / 2), y + 3, "f4f0d8")
 end
 
 function draw() end

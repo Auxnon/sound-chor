@@ -35,9 +35,16 @@ here; this file only covers what's specific to sound-chor.
 ## Layout
 
 ```
-scripts/main.lua     the keyboard app: scale/chorus key tables, the 3D keyboard,
-                     instrument setup in main(), key + pointer playing in loop(),
-                     the j/k/l keys (jungle song, talk, talk in letters)
+scripts/main.lua     the keyboard at the front of the table: scale/chorus key
+                     tables, the 3D keys, instrument setup in main(), keys and
+                     pointer in loop() (keys_play), the hint line (hud_draw),
+                     the j/k/l/tab/backspace keys
+scripts/table.lua    the table: stone floor, camera, the hand and its shadow, the
+                     pointer ray onto the table, the cable mesh (solid, dotted)
+scripts/patch.lua    the blocks: kinds, ports, drag/connect/snap, routing each
+                     source's chain onto its channel, knobs, the sounds()
+                     pulse, saving the layout (stow 'patch')
+scripts/live.lua     Tab: a list of what's playing, read from sounds()
 scripts/music.lua    helpers that build seq() step lists: hz("eb4"), grid() drum
                      strings, chop() for sliced breaks, melody(), chords(),
                      join/rep, dump() to print steps as Lua; tempo()/beats()
@@ -51,7 +58,10 @@ scripts/ignore.lua   LSP type stubs (`chor ignore`); the engine never loads it.
 sounds/              .ogg files, loaded at boot by filename stem (`tone.ogg` → 'tone')
                      the .wav files are the sources oggify converted; not loaded
 playtests/           TEST_HOOK scripts + run.sh (records the mix, prints stats)
-tools/               spec.py (spectrogram png) and stats.py (levels, timing)
+tools/               spec.py (spectrogram png), stats.py (levels, timing),
+                     hiss.py and joins.py (voice meters)
+assets/blocks.16.png the maze's 16px tile sheet: stone 8/12/13, hand 9, stars 2/3
+assets/shadow.png    the hand's shadow (also from the maze)
 assets/example.png   a texture
 icon.png             the app icon
 ```
@@ -60,6 +70,28 @@ When the app outgrows one file, split it by concern (instruments, the
 keyboard, a sequencer...) with a header comment saying what each file owns.
 Scripts load in sorted order; keep top-level code free of other files' globals
 and compute those in `main()`.
+
+## The patch table (decided 2026-12-10)
+
+- A block's **in** is the blue star on its left, its **out** the red star on
+  its right. Sources (KEYS, MIC, BEAT) have only an out, the speaker only an
+  in. An out takes one cable (a new one replaces it); an in takes any number.
+- While a block is carried, the nearest out-to-in pairing within `SNAP` shows
+  as a dotted line, and letting go makes it. A cable stretched past `BREAK`
+  snaps. Pairings that would make a loop are never offered.
+- `patch_route()` walks each source's outs to a speaker. The effects on the
+  way are set on the source's channel (and switched off when they're not on
+  it), the first instrument block picks what KEYS plays, and the level is the
+  speaker's knob times the source's. A chain without a speaker is silent, and
+  the mic only opens (`hear`) while MIC reaches one.
+- Channels: KEYS 2, MIC 11, BEAT 12 (sequence 60), UI clicks 14. The jungle
+  keeps 3-10, and `q`-`p` sing on 0.
+- The mouse and the tests go through the same functions: `patch_grab`,
+  `patch_move`, `patch_drop`, `patch_turn`; `MOUSE_FAKE` overrides `mus()`.
+  `playtests/patch.lua` checks the logic, `look.lua` drives the pointer for
+  screenshots (`CHOR_SNAP`, which `run.sh` passes through), `mic.lua` the mic.
+- silt miscompiles assigning several table fields at once (`n.x, n.y = a, b`):
+  one field per line.
 
 ## The engine's sound commands
 
