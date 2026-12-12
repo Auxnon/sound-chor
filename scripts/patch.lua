@@ -528,7 +528,10 @@ function patch_save()
 	for i = 1, #PATCH.links do
 		links[#links + 1] = { PATCH.links[i].a.kind, PATCH.links[i].b.kind }
 	end
-	stow("patch", { blocks = blocks, links = links })
+	-- an overlay has no saves of its own: stow and pull aren't there
+	if stow ~= nil then
+		stow("patch", { blocks = blocks, links = links })
+	end
 end
 
 function patch_init()
@@ -538,7 +541,10 @@ function patch_init()
 	for k = 0, 15 do
 		smpl(JG.slice + k, "amen2", { from = k / 16, to = (k + 1) / 16, atk = 0.001, rel = 0.012 })
 	end
-	local saved = pull("patch")
+	local saved = nil
+	if pull ~= nil then
+		saved = pull("patch")
+	end
 	for i = 1, #BLOCK_ORDER do
 		local kind = BLOCK_ORDER[i]
 		local home = BLOCK_HOME[kind] or { 0, 0 }
